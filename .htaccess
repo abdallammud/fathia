@@ -1,0 +1,72 @@
+# Fathia Events — front-controller routing
+# ----------------------------------------------------------------------------
+# Turns clean paths into query-string requests handled by index.php:
+#
+#   /customers                -> index.php?menu=customers
+#   /customers/add            -> index.php?menu=customers&action=add
+#   /invoices/view/2          -> index.php?menu=invoices&action=view&id=2
+#
+# Requires Apache mod_rewrite. This file is LOCATION-INDEPENDENT: there is no
+# RewriteBase, so the rules behave the same whether the app is installed at
+# /fathia_sys, /projects/2026/fathia_sys or a domain root. (With RewriteBase
+# omitted, mod_rewrite resolves the relative "index.php" target against
+# whatever directory this file sits in.) BASE_URL in includes/config.php
+# detects the matching prefix by itself — there is nothing to keep in sync
+# when the app moves.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Stop Apache guessing extensions (…/customers -> customers.php) and never
+    # expose a directory listing.
+    Options -MultiViews -Indexes
+    DirectoryIndex index.php
+
+    # Module folders (customers/, items/…) share names with menu slugs. Without
+    # this, mod_dir would 301 /customers to /customers/ instead of letting the
+    # request reach the front controller.
+    <IfModule mod_dir.c>
+        DirectorySlash Off
+    </IfModule>
+
+    # Let real FILES (assets, AJAX backends in includes/, module .php files)
+    # serve directly. We intentionally do NOT pass through real directories —
+    # those must route to the front controller.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # /menu/action/id
+    #
+    # The id segment is NOT restricted to digits. Most ids are a row's primary
+    # key, but not all: the report exports carry the report's slug there
+    # (/reports/pdf/sales, /reports/csv/statement), and a numeric-only pattern
+    # matched none of them — nothing else matched a three-segment path either,
+    # so Apache looked for a file called sales inside a folder called pdf and
+    # answered "Object not found". Every Download PDF / CSV button in the app
+    # 404ed under Apache while working under the built-in server, whose router
+    # (router.php) forwards on the same rule the front controller uses.
+    #
+    # The character class matches the other two segments, and matches what the
+    # front controller already accepts: current_route() splits the path and does
+    # not constrain any segment, so a stricter rule here could only ever reject
+    # routes the app was willing to serve.
+    RewriteRule ^([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)/?$ index.php?menu=$1&action=$2&id=$3 [QSA,L]
+
+    # /menu/action
+    RewriteRule ^([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)/?$ index.php?menu=$1&action=$2 [QSA,L]
+
+    # /menu
+    RewriteRule ^([A-Za-z0-9_-]+)/?$ index.php?menu=$1 [QSA,L]
+</IfModule>
+
+# Keep source data and project docs out of the browser — database/schema.sql is
+# directly fetchable otherwise.
+<FilesMatch "\.(sql|md|sh|log|ini|bak|pdf)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

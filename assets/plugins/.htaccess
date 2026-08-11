@@ -1,0 +1,19 @@
+# Third-party libraries — see README.md in this folder.
+# ----------------------------------------------------------------------------
+# The static files here (CSS, JS, fonts) are linked by the browser and must stay
+# reachable. The PHP libraries (TCPDF, FPDF) are the opposite: they are pulled
+# in with require() from application code and must NEVER be reachable over HTTP.
+# Vendored PHP sitting inside a web-served directory is otherwise directly
+# executable, so deny it here.
+<FilesMatch "\.(php|phtml|inc|txt|dat|z|ctg)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# No directory listings of the library trees.
+Options -Indexes
